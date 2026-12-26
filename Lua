@@ -1,0 +1,346 @@
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local Players = game:GetService("Players")
+
+local function getGuiParent()
+	local ok, result = pcall(function()
+		return gethui and gethui()
+	end)
+	if ok and result then
+		return result
+	end
+
+	local okCore = pcall(function()
+		local test = Instance.new("Folder")
+		test.Parent = CoreGui
+		test:Destroy()
+	end)
+	if okCore then
+		return CoreGui
+	end
+
+	local player = Players.LocalPlayer
+	return player:WaitForChild("PlayerGui")
+end
+
+local guiParent = getGuiParent()
+
+local oldGui = guiParent:FindFirstChild("FPSBoostDisplayGui")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local isBoosting = false
+
+local function applyLowGraphics()
+	if isBoosting then
+		return
+	end
+	isBoosting = true
+
+	pcall(function()
+		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+	end)
+
+	pcall(function()
+		Lighting.GlobalShadows = false
+		Lighting.EnvironmentSpecularScale = 0
+		Lighting.EnvironmentDiffuseScale = 0
+		for _, v in ipairs(Lighting:GetChildren()) do
+			if v:IsA("PostEffect") or v:IsA("Atmosphere") then
+				v.Enabled = false
+			end
+		end
+	end)
+
+	local descendants = workspace:GetDescendants()
+	for i, obj in ipairs(descendants) do
+		pcall(function()
+			if obj:IsA("BasePart") then
+				obj.Material = Enum.Material.SmoothPlastic
+				obj.CastShadow = false
+			elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+				obj.Enabled = false
+			elseif obj:IsA("Decal") or obj:IsA("Texture") then
+				obj.Transparency = 1
+			end
+		end)
+
+		if i % 800 == 0 then
+			task.wait()
+		end
+	end
+
+	isBoosting = false
+end
+
+-- Helper สำหรับลากย้าย (รองรับทั้งเมาส์และทัชสกรีน)
+local function makeDraggable(dragHandle, targetFrame, onClickCallback)
+	local dragging = false
+	local moved = false
+	local dragStart, startPos
+
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			dragStart = input.Position
+			startPos = targetFrame.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 6 then
+				moved = true
+			end
+			targetFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+			dragging = false
+			if not moved and onClickCallback then
+				onClickCallback()
+			end
+		end
+	end)
+end
+
+-- ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FPSBoostDisplayGui"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999999
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = guiParent
+
+-- ปุ่มสี่เหลี่ยมมุมมนเล็ก ๆ ตอนปิด UI
+local miniToggle = Instance.new("TextButton")
+miniToggle.Name = "MiniToggle"
+miniToggle.Size = UDim2.new(0, 56, 0, 56)
+miniToggle.Position = UDim2.new(0, 18, 0.34, 0)
+miniToggle.BackgroundColor3 = Color3.fromRGB(10, 18, 34)
+miniToggle.Text = "FPS"
+miniToggle.TextColor3 = Color3.fromRGB(95, 230, 255)
+miniToggle.Font = Enum.Font.GothamBlack
+miniToggle.TextSize = 14
+miniToggle.Visible = false
+miniToggle.AutoButtonColor = false
+miniToggle.Parent = screenGui
+
+Instance.new("UICorner", miniToggle).CornerRadius = UDim.new(0, 14)
+
+local miniStroke = Instance.new("UIStroke")
+miniStroke.Color = Color3.fromRGB(0, 185, 255)
+miniStroke.Thickness = 1.6
+miniStroke.Transparency = 0.1
+miniStroke.Parent = miniToggle
+
+local miniGrad = Instance.new("UIGradient")
+miniGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 38, 68)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 11, 20)),
+})
+miniGrad.Rotation = 135
+miniGrad.Parent = miniToggle
+
+-- กล่องหลัก (ฟ้า-ดำ)
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 232, 0, 146)
+mainFrame.Position = UDim2.new(0, 18, 0.34, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(10, 15, 26)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(0, 185, 255)
+stroke.Thickness = 1.6
+stroke.Transparency = 0.15
+stroke.Parent = mainFrame
+
+local grad = Instance.new("UIGradient")
+grad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 24, 44)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 10, 18)),
+})
+grad.Rotation = 135
+grad.Parent = mainFrame
+
+-- แถบหัวข้อ
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 34)
+header.BackgroundColor3 = Color3.fromRGB(13, 30, 56)
+header.BorderSizePixel = 0
+header.Parent = mainFrame
+
+Instance.new("UICorner", header).CornerRadius = UDim.new(0, 14)
+
+local headerFix = Instance.new("Frame")
+headerFix.Size = UDim2.new(1, 0, 0, 14)
+headerFix.Position = UDim2.new(0, 0, 1, -14)
+headerFix.BackgroundColor3 = Color3.fromRGB(13, 30, 56)
+headerFix.BorderSizePixel = 0
+headerFix.Parent = header
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -70, 1, 0)
+title.Position = UDim2.new(0, 12, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "FPS MONITOR"
+title.TextColor3 = Color3.fromRGB(115, 225, 255)
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = header
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 24, 0, 22)
+minBtn.Position = UDim2.new(1, -56, 0.5, -11)
+minBtn.BackgroundColor3 = Color3.fromRGB(22, 62, 108)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.fromRGB(180, 240, 255)
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 15
+minBtn.Parent = header
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 7)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 24, 0, 22)
+closeBtn.Position = UDim2.new(1, -28, 0.5, -11)
+closeBtn.BackgroundColor3 = Color3.fromRGB(45, 22, 48)
+closeBtn.Text = "×"
+closeBtn.TextColor3 = Color3.fromRGB(120, 225, 255)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 15
+closeBtn.Parent = header
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
+
+-- เนื้อหา
+local content = Instance.new("Frame")
+content.Size = UDim2.new(1, -20, 1, -44)
+content.Position = UDim2.new(0, 10, 0, 40)
+content.BackgroundTransparency = 1
+content.Parent = mainFrame
+
+-- การ์ดแสดง FPS
+local fpsCard = Instance.new("Frame")
+fpsCard.Size = UDim2.new(1, 0, 0, 38)
+fpsCard.BackgroundColor3 = Color3.fromRGB(8, 18, 34)
+fpsCard.BorderSizePixel = 0
+fpsCard.Parent = content
+Instance.new("UICorner", fpsCard).CornerRadius = UDim.new(0, 10)
+
+local fpsStroke = Instance.new("UIStroke")
+fpsStroke.Color = Color3.fromRGB(0, 145, 235)
+fpsStroke.Thickness = 1
+fpsStroke.Transparency = 0.45
+fpsStroke.Parent = fpsCard
+
+local fpsLabel = Instance.new("TextLabel")
+fpsLabel.Size = UDim2.new(1, -16, 1, 0)
+fpsLabel.Position = UDim2.new(0, 12, 0, 0)
+fpsLabel.BackgroundTransparency = 1
+fpsLabel.Text = "FPS: --"
+fpsLabel.TextColor3 = Color3.fromRGB(56, 220, 255)
+fpsLabel.Font = Enum.Font.GothamBold
+fpsLabel.TextSize = 19
+fpsLabel.TextXAlignment = Enum.TextXAlignment.Left
+fpsLabel.Parent = fpsCard
+
+-- ปุ่มลดกราฟฟิกอย่างเดียว
+local boostBtn = Instance.new("TextButton")
+boostBtn.Size = UDim2.new(1, 0, 0, 38)
+boostBtn.Position = UDim2.new(0, 0, 0, 44)
+boostBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 215)
+boostBtn.Text = "ลดกราฟฟิก (เพิ่ม FPS)"
+boostBtn.TextColor3 = Color3.new(1, 1, 1)
+boostBtn.Font = Enum.Font.GothamBold
+boostBtn.TextSize = 13
+boostBtn.Parent = content
+Instance.new("UICorner", boostBtn).CornerRadius = UDim.new(0, 10)
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, 0, 0, 16)
+statusLabel.Position = UDim2.new(0, 0, 0, 85)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "พร้อมใช้งาน"
+statusLabel.TextColor3 = Color3.fromRGB(130, 185, 220)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 11
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = content
+
+-- ลากย้ายหน้าต่างหลัก
+makeDraggable(header, mainFrame)
+
+-- ลากย้ายปุ่มเล็กตอนปิด UI และแตะเพื่อเปิดกลับ
+makeDraggable(miniToggle, miniToggle, function()
+	mainFrame.Position = miniToggle.Position
+	mainFrame.Visible = true
+	miniToggle.Visible = false
+end)
+
+-- ย่อ / ปิดเป็นสี่เหลี่ยมมุมมน
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	content.Visible = not minimized
+	minBtn.Text = minimized and "+" or "-"
+	mainFrame.Size = minimized and UDim2.new(0, 232, 0, 34) or UDim2.new(0, 232, 0, 146)
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	miniToggle.Position = mainFrame.Position
+	mainFrame.Visible = false
+	miniToggle.Visible = true
+end)
+
+-- กดลดกราฟฟิก
+boostBtn.MouseButton1Click:Connect(function()
+	if isBoosting then
+		return
+	end
+	boostBtn.Text = "กำลังลดกราฟฟิก..."
+	task.spawn(function()
+		applyLowGraphics()
+		boostBtn.Text = "ลดกราฟฟิกแล้ว"
+		statusLabel.Text = "ปิดเงา/เอฟเฟกต์/วัสดุเรียบร้อย"
+		statusLabel.TextColor3 = Color3.fromRGB(70, 240, 255)
+	end)
+end)
+
+-- แสดง FPS แบบเรียลไทม์
+local frames = 0
+local elapsed = 0
+RunService.RenderStepped:Connect(function(dt)
+	frames += 1
+	elapsed += dt
+	if elapsed >= 0.5 then
+		local fps = math.floor(frames / elapsed)
+		fpsLabel.Text = "FPS: " .. tostring(fps)
+		if miniToggle.Visible then
+			miniToggle.Text = tostring(fps)
+		end
+		if fps >= 50 then
+			fpsLabel.TextColor3 = Color3.fromRGB(56, 235, 255)
+		elseif fps >= 30 then
+			fpsLabel.TextColor3 = Color3.fromRGB(120, 185, 255)
+		else
+			fpsLabel.TextColor3 = Color3.fromRGB(255, 110, 150)
+		end
+		frames = 0
+		elapsed = 0
+	end
+end)
